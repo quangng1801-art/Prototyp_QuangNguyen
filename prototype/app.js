@@ -6,7 +6,7 @@ const defaultDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padSt
 
 let activeView = "search";
 let selectedRoomId = null;
-let searchCriteria = { date: defaultDate, start: "10:00", end: "11:00", capacity: 0, building: "all", equipment: [] };
+let searchCriteria = { date: defaultDate, start: "10:00", end: "11:00", capacity: 0, campus: "all", building: "all", equipment: [] };
 let message = "";
 
 function isAvailable(roomId, date, start, end) {
@@ -34,6 +34,20 @@ function setView(view) {
   selectedRoomId = null;
   message = "";
   render();
+}
+
+function buildingsForCampus(campus) {
+  if (campus !== "all") return campusBuildings[campus] ?? [];
+  return [...new Set(Object.values(campusBuildings).flat())].sort();
+}
+
+function buildingOptions(campus, selectedBuilding) {
+  const buildings = buildingsForCampus(campus);
+  const selected = buildings.includes(selectedBuilding) ? selectedBuilding : "all";
+  return `
+    <option value="all">Alle Gebäude</option>
+    ${buildings.map((building) => `<option value="${building}" ${building === selected ? "selected" : ""}>Gebäude ${building}</option>`).join("")}
+  `;
 }
 
 function renderSearch() {
@@ -66,11 +80,16 @@ function renderSearch() {
         </select>
       </div>
       <div class="field">
-        <label for="building">Gebäude</label>
-        <select id="building" name="building">
-          <option value="all">Alle Gebäude</option>
-          ${[...new Set(rooms.map((room) => room.building))].sort().map((building) => `<option value="${building}">${building}</option>`).join("")}
+        <label for="campus">Campus</label>
+        <select id="campus" name="campus">
+          <option value="all">Alle Campusse</option>
+          <option value="Treskowallee">Campus Treskowallee</option>
+          <option value="Wilhelminenhof">Campus Wilhelminenhof</option>
         </select>
+      </div>
+      <div class="field">
+        <label for="building">Gebäude</label>
+        <select id="building" name="building">${buildingOptions(searchCriteria.campus, searchCriteria.building)}</select>
       </div>
       <fieldset class="equipment-field">
         <legend>Wunschausstattung</legend>
@@ -84,7 +103,16 @@ function renderSearch() {
 
   const capacitySelect = app.querySelector("#capacity");
   capacitySelect.value = String(searchCriteria.capacity);
-  app.querySelector("#building").value = searchCriteria.building;
+  const campusSelect = app.querySelector("#campus");
+  campusSelect.value = searchCriteria.campus;
+  const buildingSelect = app.querySelector("#building");
+  campusSelect.addEventListener("change", () => {
+    const selectedBuilding = buildingsForCampus(campusSelect.value).includes(buildingSelect.value)
+      ? buildingSelect.value
+      : "all";
+    buildingSelect.innerHTML = buildingOptions(campusSelect.value, selectedBuilding);
+    buildingSelect.value = selectedBuilding;
+  });
   app.querySelectorAll('input[name="equipment"]').forEach((input) => {
     input.checked = searchCriteria.equipment.includes(input.value);
   });
@@ -105,6 +133,7 @@ function renderSearch() {
       start,
       end,
       capacity: Number(formData.get("capacity")),
+      campus: formData.get("campus"),
       building: formData.get("building"),
       equipment: formData.getAll("equipment")
     };
@@ -119,6 +148,7 @@ function renderResults() {
   const results = document.querySelector("#results");
   const matchingRooms = rooms.filter((room) =>
     room.capacity >= searchCriteria.capacity &&
+    (searchCriteria.campus === "all" || room.campus === searchCriteria.campus) &&
     (searchCriteria.building === "all" || room.building === searchCriteria.building) &&
     searchCriteria.equipment.every((item) => room.equipment.includes(item)) &&
     isAvailable(room.id, searchCriteria.date, searchCriteria.start, searchCriteria.end)
@@ -144,7 +174,7 @@ function renderResults() {
         ${matchingRooms.map((room) => `
           <article class="room-card">
             <div class="room-card-top"><span class="room-icon" aria-hidden="true">⌂</span><span class="availability"><i></i> Verfügbar</span></div>
-            <p class="room-building">${room.building} · ${room.floor}</p>
+            <p class="room-building">Campus ${room.campus} · Gebäude ${room.building} · ${room.floor}</p>
             <h3>Raum ${room.id}</h3>
             <p class="room-description">${room.description}</p>
             <div class="room-meta"><span>♧ Bis zu ${room.capacity} Personen</span></div>
@@ -181,7 +211,7 @@ function renderConfirmation() {
       <p>Schau dir deine Auswahl noch einmal an, bevor du den Raum reservierst.</p>
     </section>
     <section class="confirmation-card">
-      <div class="confirmation-room"><span class="room-icon" aria-hidden="true">⌂</span><div><p class="room-building">${room.building} · ${room.floor}</p><h2>Raum ${room.id}</h2></div></div>
+      <div class="confirmation-room"><span class="room-icon" aria-hidden="true">⌂</span><div><p class="room-building">Campus ${room.campus} · Gebäude ${room.building} · ${room.floor}</p><h2>Raum ${room.id}</h2></div></div>
       <dl class="booking-details">
         <div><dt>Datum</dt><dd>${formatDate(searchCriteria.date)}</dd></div>
         <div><dt>Uhrzeit</dt><dd>${searchCriteria.start}–${searchCriteria.end}</dd></div>
@@ -246,7 +276,7 @@ function renderBookings() {
           return `
             <article class="booking-card">
               <div class="booking-date"><strong>${new Intl.DateTimeFormat("de-DE", { day: "2-digit" }).format(new Date(`${booking.date}T12:00:00`))}</strong><span>${new Intl.DateTimeFormat("de-DE", { month: "short" }).format(new Date(`${booking.date}T12:00:00`))}</span></div>
-              <div class="booking-info"><p class="room-building">${room.building} · ${room.floor}</p><h2>Raum ${room.id}</h2><p>${formatDate(booking.date)} · ${booking.start}–${booking.end}</p><span class="booking-reference">Buchungsnummer ${booking.id}</span></div>
+              <div class="booking-info"><p class="room-building">Campus ${room.campus} · Gebäude ${room.building} · ${room.floor}</p><h2>Raum ${room.id}</h2><p>${formatDate(booking.date)} · ${booking.start}–${booking.end}</p><span class="booking-reference">Buchungsnummer ${booking.id}</span></div>
               <button class="button button-quiet cancel-booking" type="button" data-booking-id="${booking.id}">Stornieren</button>
             </article>
           `;
