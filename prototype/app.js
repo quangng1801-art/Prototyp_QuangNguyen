@@ -6,7 +6,7 @@ const defaultDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padSt
 
 let activeView = "search";
 let selectedRoomId = null;
-let searchCriteria = { date: defaultDate, start: "10:00", end: "11:00", capacity: 1, equipment: [] };
+let searchCriteria = { date: defaultDate, start: "10:00", end: "11:00", capacity: 0, building: "all", equipment: [] };
 let message = "";
 
 function isAvailable(roomId, date, start, end) {
@@ -57,12 +57,19 @@ function renderSearch() {
         <input id="end" name="end" type="time" value="${searchCriteria.end}" required>
       </div>
       <div class="field">
-        <label for="capacity">Personen</label>
+        <label for="capacity">Raumgröße</label>
         <select id="capacity" name="capacity">
-          <option value="1">Mind. 1 Person</option>
-          <option value="2">Mind. 2 Personen</option>
-          <option value="4">Mind. 4 Personen</option>
-          <option value="6">Mind. 6 Personen</option>
+          <option value="0">Alle Raumgrößen</option>
+          <option value="20">Mind. 20 Plätze</option>
+          <option value="40">Mind. 40 Plätze</option>
+          <option value="60">Mind. 60 Plätze</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="building">Gebäude</label>
+        <select id="building" name="building">
+          <option value="all">Alle Gebäude</option>
+          ${[...new Set(rooms.map((room) => room.building))].sort().map((building) => `<option value="${building}">${building}</option>`).join("")}
         </select>
       </div>
       <fieldset class="equipment-field">
@@ -77,6 +84,7 @@ function renderSearch() {
 
   const capacitySelect = app.querySelector("#capacity");
   capacitySelect.value = String(searchCriteria.capacity);
+  app.querySelector("#building").value = searchCriteria.building;
   app.querySelectorAll('input[name="equipment"]').forEach((input) => {
     input.checked = searchCriteria.equipment.includes(input.value);
   });
@@ -97,6 +105,7 @@ function renderSearch() {
       start,
       end,
       capacity: Number(formData.get("capacity")),
+      building: formData.get("building"),
       equipment: formData.getAll("equipment")
     };
     message = "";
@@ -110,6 +119,7 @@ function renderResults() {
   const results = document.querySelector("#results");
   const matchingRooms = rooms.filter((room) =>
     room.capacity >= searchCriteria.capacity &&
+    (searchCriteria.building === "all" || room.building === searchCriteria.building) &&
     searchCriteria.equipment.every((item) => room.equipment.includes(item)) &&
     isAvailable(room.id, searchCriteria.date, searchCriteria.start, searchCriteria.end)
   );
